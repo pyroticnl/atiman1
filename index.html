@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ceb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="TerraFarm: satellite greenness tracking, smart irrigation, farm sensors and climate early warnings for farmers from Consolacion to Danao, Cebu.">
+<meta name="theme-color" content="#1f4d29">
+<title>TerraFarm</title>
+<link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="assets/css/app.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%231f4d29'/><path d='M6 18c0-7 4.5-11 12-11 0 7-4 12-11 12' fill='%238fc25a'/><path d='M6 18c2.5-3.5 5-5.5 8.5-7.5' stroke='%231f4d29' stroke-width='1.4' fill='none'/></svg>">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#fff" opacity=".14"/><path d="M6 18c0-7 4.5-11 12-11 0 7-4 12-11 12" fill="#8fc25a"/><path d="M6 18c2.5-3.5 5-5.5 8.5-7.5" stroke="#1f4d29" stroke-width="1.4" fill="none"/></svg>
+    <div><b>TerraFarm</b><small>Consolacion – Danao, Cebu</small></div>
+  </div>
+  <div class="lang" role="group" aria-label="Language / Wika / Pinulongan">
+    <button data-lang="fil" aria-pressed="false" title="Filipino">FIL</button>
+    <button data-lang="en" aria-pressed="false" title="English">ENG</button>
+    <button data-lang="ceb" aria-pressed="false" title="Bisaya">BIS</button>
+  </div>
+</header>
+
+<main>
+  <section class="view" id="view-home"></section>
+  <section class="view" id="view-farm" hidden></section>
+  <section class="view" id="view-water" hidden></section>
+  <section class="view" id="view-sensor" hidden></section>
+  <section class="view" id="view-alerts" hidden></section>
+  <noscript><p style="padding:24px">Kailangan ang JavaScript. / JavaScript is required.</p></noscript>
+</main>
+
+<nav class="nav" id="nav" aria-label="Main"></nav>
+
+<script src="assets/vendor/leaflet/leaflet.js"></script>
+<script src="assets/js/satellite.js"></script>
+<script src="assets/js/et.js"></script>
+<script src="assets/js/station.js"></script>
+<script src="assets/js/hazards.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>
