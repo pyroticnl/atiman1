@@ -12,7 +12,7 @@ Language can be switched at any time: **Filipino · English · Bisaya** (top-rig
 | **Farm / Bukid / Uma** | 1. GIS hazard mapping + satellite monitoring | **REAL** — GPS, Sentinel-2 greenness (NDVI), flood / drought / heat estimate at the pin |
 | **Water / Dilig / Bisbis** | 2. Smart irrigation | **REAL formula** (FAO-56 Penman–Monteith, validated) fed by **simulated** sensor readings — or your own typed readings |
 | **Sensors** | 3. IoT soil & weather station | **Simulated** readings shaped like a real Cebu day, for the group's exact equipment |
-| Alerts / Babala / Pasidaan | 4. Early warning & recovery | Sample warnings + SMS preview; damage reports save on the phone; a real "less green" warning appears if the satellite sees a drop |
+| Alerts / Babala / Pasidaan | 4. Early warning | Sample flood/heat warnings with what to do; a real "less green" warning appears if the satellite sees a drop |
 
 Cards are labelled **Live data**, **Simulated sensors**, **Your readings** or **Sample**.
 
@@ -124,7 +124,7 @@ build.js                   makes the single-file build
 - NDVI shows greenness, not the cause of a problem — a drop means "go and check the field".
 - Small farms (< ~0.25 ha) cover only a few 10 m pixels; rainy-season clouds leave gaps of weeks.
 - Hazard levels are an elevation/land-cover index, not official MGB/PAGASA hazard maps.
-- Sensor readings are simulated until the station is built; warnings and SMS are samples.
+- Sensor readings are simulated until the station is built; the flood/heat warnings are samples.
 - Effective-rain rule and crop parameters are textbook values — calibrate them in the field.
 - Bisaya and Filipino text should be checked by a native speaker.
 

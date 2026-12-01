@@ -18,6 +18,10 @@ let html = read('index.html')
   .replace(/\s*<link rel="stylesheet" href="assets\/[^"]+">/g, () => '')
   .replace(/\s*<script src="assets\/[^"]+"><\/script>/g, () => '');
 
+// Embed the logo so the single file shows it without the assets folder.
+const logo = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, 'assets/img/logo.png')).toString('base64');
+html = html.split('assets/img/logo.png').join(logo);
+
 html = html.replace('</head>', () => `<style>\n${css}\n</style>\n</head>`);
 html = html.replace('</body>', () => `<script>\n${js}\n</script>\n</body>`);
 

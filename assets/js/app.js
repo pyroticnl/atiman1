@@ -23,9 +23,7 @@
     view: 'home',
     farm: store.get('farm', DEFAULT_FARM),
     sat: null, satErr: null, satBusy: false, satProg: 0,
-    layer: 'photo',
-    reports: store.get('reports', []),
-    dmg: null, hazard: null
+    layer: 'photo'
   };
   /* T(english, filipino, bisaya) */
   const T = (en, fil, ceb) => (S.lang === 'fil' ? fil : S.lang === 'ceb' ? ceb : en);
@@ -265,8 +263,7 @@
         sat ? pick(GREEN[lv].name) : T('Check my farm', 'Suriin ang bukid', 'Susiha akong uma'),
         sat ? `${fmtDate(sat.latest.date)} · NDVI ${sat.latest.ndvi.toFixed(2)}` : T('Tap to see how green your crop is', 'Pindutin para makita ang luntian ng tanim', 'Pindota aron makita ang kalunhaw sa tanom'),
         sat ? '' : 'data-autorun="1"')}
-      ${tile('alerts', top.c, top.ico, T('Warnings', 'Babala', 'Pasidaan') + ` (${alerts().length})`, top.title, top.lvl)}
-      <button class="btn soil block" data-go="alerts" data-scroll="report">${icon('cam')} ${T('Report crop damage', 'Mag-ulat ng pinsala sa tanim', 'I-report ang kadaot sa tanom')}</button>`;
+      ${tile('alerts', top.c, top.ico, T('Warnings', 'Babala', 'Pasidaan') + ` (${alerts().length})`, top.title, top.lvl)}`;
   }
 
   function viewFarm() {
@@ -645,69 +642,19 @@ ET₀ = ────────────────────────
     { k: 'pest', ico: 'leaf', c: C.ok, name: { en: 'Pests', fil: 'Peste', ceb: 'Peste' } },
     { k: 'other', ico: 'warn', c: C.watch, name: { en: 'Other', fil: 'Iba pa', ceb: 'Uban pa' } }
   ];
-  const DMG = [
-    { k: 'low', c: C.watch, name: { en: 'Partial\n<30%', fil: 'Bahagya\n<30%', ceb: 'Gamay\n<30%' } },
-    { k: 'mid', c: C.warn, name: { en: 'Major\n30–70%', fil: 'Malaki\n30–70%', ceb: 'Dako\n30–70%' } },
-    { k: 'high', c: C.danger, name: { en: 'Total\n>70%', fil: 'Lahat\n>70%', ceb: 'Tanan\n>70%' } }
-  ];
-  const CROPS = [
-    { en: 'Corn', fil: 'Mais', ceb: 'Mais' }, { en: 'Rice', fil: 'Palay', ceb: 'Humay' },
-    { en: 'Vegetables', fil: 'Gulay', ceb: 'Utanon' }, { en: 'Sweet potato', fil: 'Kamote', ceb: 'Kamote' },
-    { en: 'Banana', fil: 'Saging', ceb: 'Saging' }
-  ];
-
   function viewAlerts() {
-    const list = alerts(), first = list.find(a => !a.real) || list[0];
-    const sms = T(`ATIMANI WARNING: ${first.title} (Consolacion–Danao). ${first.todo[0]}. ${first.todo[1]}. -ATIMANI`,
-                  `ATIMANI BABALA: ${first.title} (Consolacion–Danao). ${first.todo[0]}. ${first.todo[1]}. -ATIMANI`,
-                  `ATIMANI PASIDAAN: ${first.title} (Consolacion–Danao). ${first.todo[0]}. ${first.todo[1]}. -ATIMANI`);
-    const parts = Math.ceil(sms.length / 160);
-    const steps = [T('Reported', 'Naiulat', 'Na-report'), T('Checked by MAO', 'Sinuri ng MAO', 'Gisusi sa MAO'), T('Aid received', 'Natanggap ang tulong', 'Nakadawat og tabang')];
+    const list = alerts();
     return `
       <div><div class="title">${T('Warnings', 'Babala', 'Pasidaan')}</div>
-        <div class="subtitle">${T('Prepare before and recover after a hazard',
-          'Maghanda bago at bumangon pagkatapos ng kalamidad',
-          'Pag-andam sa dili pa ug human sa kalamidad')}</div></div>
+        <div class="subtitle">${T('What is coming and what to do before it hits',
+          'Ano ang paparating at ano ang gagawin bago ito dumating',
+          'Unsa ang moabot ug unsa ang buhaton una kini moabot')}</div></div>
 
       ${list.map(a => `<div class="card stripe" style="--c:${a.c}">${tag(!!a.real)}
         <div class="alert" style="--c:${a.c}"><div class="ico">${icon(a.ico)}</div>
           <div class="grow"><div class="level">${a.lvl}</div><h3>${a.title}</h3><p style="margin:4px 0 0" class="muted">${a.msg}</p>
           <div style="margin-top:8px;font-weight:700">${T('Do this:', 'Gawin ito:', 'Buhata:')}</div>
-          <ul>${a.todo.map(x => `<li>${x}</li>`).join('')}</ul></div></div></div>`).join('')}
-
-      <div class="card">
-        ${tag(false)}
-        <h2>${T('SMS to farmers', 'SMS sa mga magsasaka', 'SMS sa mga mag-uuma')}</h2>
-        <div class="sms" style="margin-top:10px"><div class="from">ATIMANI · ${T('just now', 'ngayon lang', 'karon lang')}</div><div class="bubble">${sms}</div></div>
-        <p class="small muted" style="margin:8px 0 10px">${sms.length} ${T('characters', 'titik', 'ka letra')} · ${parts} SMS</p>
-        <button class="btn block" data-act="sms">${icon('send')} ${T('Send to 48 farmers', 'Ipadala sa 48 magsasaka', 'Ipadala sa 48 ka mag-uuma')}</button>
-      </div>
-
-      <div class="card" id="report">
-        <h2>${T('Report crop damage', 'Mag-ulat ng pinsala', 'I-report ang kadaot')}</h2>
-        <form id="dmgForm" style="display:grid;gap:14px;margin-top:12px">
-          <div class="field"><span>${T('What caused it?', 'Ano ang sanhi?', 'Unsa ang hinungdan?')}</span>
-            <div class="choice">${HAZARDS.map(h => `<button type="button" data-hz="${h.k}" style="--c:${h.c}" aria-pressed="${S.hazard === h.k}">${iconSized(h.ico, 24, 'display:block;margin:0 auto 4px')}${pick(h.name)}</button>`).join('')}</div></div>
-          <div class="field"><span>${T('How bad is the damage?', 'Gaano kalala ang pinsala?', 'Unsa kadako ang kadaot?')}</span>
-            <div class="choice">${DMG.map(l => `<button type="button" data-dmg="${l.k}" style="--c:${l.c};white-space:pre-line" aria-pressed="${S.dmg === l.k}">${pick(l.name)}</button>`).join('')}</div></div>
-          <label class="field"><span>${T('Crop', 'Tanim', 'Tanom')}</span>
-            <select name="crop">${CROPS.map((c, i) => `<option value="${i}">${pick(c)}</option>`).join('')}</select></label>
-          <label class="field"><span>${T('Area affected (hectares)', 'Lawak na naapektuhan (ektarya)', 'Gidak-on nga naapektuhan (ektarya)')}</span>
-            <input name="area" type="number" inputmode="decimal" min="0" step="0.05" value="${S.farm.ha}"></label>
-          <label class="field"><span>${T('Photo (optional)', 'Larawan (opsyonal)', 'Litrato (kapilian)')}</span>
-            <input name="photo" type="file" accept="image/*" capture="environment"></label>
-          <button class="btn soil block" type="submit">${icon('send')} ${T('Send report', 'Ipadala ang ulat', 'Ipadala ang report')}</button>
-        </form>
-      </div>
-
-      ${S.reports.length ? `<div class="card"><h2>${T('My reports', 'Aking mga ulat', 'Akong mga report')}</h2><div style="margin-top:6px">
-        ${S.reports.map(r => {
-          const h = HAZARDS.find(x => x.k === r.hz) || HAZARDS[5];
-          return `<div class="report">${r.img ? `<img src="${r.img}" alt="">` : `<div style="width:52px;height:52px;border-radius:10px;display:grid;place-items:center;background:var(--paper);color:${h.c};flex:none">${icon(h.ico)}</div>`}
-            <div class="grow"><b>${pick(h.name)} · ${pick(CROPS[r.crop] || CROPS[0])}</b><div class="small muted">${fmtLong(r.date)} · ${r.area} ha</div>
-            <div class="steps">${steps.map((_, i) => `<i class="${i <= r.step ? 'on' : ''}"></i>`).join('')}</div>
-            <div class="small" style="margin-top:2px;color:var(--ok);font-weight:700">${steps[r.step]}</div></div></div>`;
-        }).join('')}</div></div>` : ''}`;
+          <ul>${a.todo.map(x => `<li>${x}</li>`).join('')}</ul></div></div></div>`).join('')}`;
   }
 
   /* ================= MAP (Leaflet) ================= */
@@ -873,6 +820,7 @@ ET₀ = ────────────────────────
   function render() {
     document.documentElement.lang = S.lang === 'fil' ? 'fil' : S.lang === 'ceb' ? 'ceb' : 'en';
     $$('.lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === S.lang));
+    $('#tagline').textContent = T('Your farm’s climate partner', 'Katuwang ng iyong bukid sa klima', 'Kauban sa imong uma sa klima');
     $('#nav').innerHTML = NAV.map(([k, ic, name]) => `<button data-go="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${icon(ic)}<span>${pick(name)}</span>${k === 'alerts' ? `<span class="badge">${alerts().length}</span>` : ''}</button>`).join('');
     for (const k of Object.keys(VIEWS)) {
       const el = $('#view-' + k);
@@ -902,20 +850,6 @@ ET₀ = ────────────────────────
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
   }
 
-  function resizeImage(file) {
-    return new Promise(res => {
-      const img = new Image(), url = URL.createObjectURL(file);
-      img.onload = () => {
-        const k = 160 / Math.max(img.width, img.height), c = document.createElement('canvas');
-        c.width = img.width * k; c.height = img.height * k;
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.7));
-      };
-      img.onerror = () => res(null);
-      img.src = url;
-    });
-  }
-
   /* ---------- events (one delegated listener) ---------- */
   document.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -936,15 +870,12 @@ ET₀ = ────────────────────────
       if (S.layer === 'ndvi') S.layer = 'photo';
       drawBox(); refreshOverlay(); render(); return;
     }
-    if (b.dataset.hz) { S.hazard = b.dataset.hz; $$('[data-hz]').forEach(x => x.setAttribute('aria-pressed', x === b)); return; }
-    if (b.dataset.dmg) { S.dmg = b.dataset.dmg; $$('[data-dmg]').forEach(x => x.setAttribute('aria-pressed', x === b)); return; }
     if (b.dataset.src) { S.src = b.dataset.src; store.set('src', S.src); render(); return; }
     const act = b.dataset.act;
     if (act === 'gps') gps();
     if (act === 'run') runSat();
     if (act === 'settings') { S.showSettings = true; const el = $('#settings'); if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
     if (act === 'hz') runHz();
-    if (act === 'sms') toast(T('Sent to 48 farmers (demo)', 'Naipadala sa 48 magsasaka (demo)', 'Napadala sa 48 ka mag-uuma (demo)'));
   });
 
   /* Remember whether the calculation steps are shown or hidden. */
@@ -952,7 +883,7 @@ ET₀ = ────────────────────────
     if (!e.target.classList || !e.target.classList.contains('solution')) return;
     if (e.target.classList.contains('settings')) S.showSettings = e.target.open;
     else { S.showSteps = e.target.open; store.set('showSteps', S.showSteps); }
-    const t = e.target.querySelector('.toggle'); if (t) t.textContent = S.showSteps ? T('Hide', 'Itago', 'Tagoa') : T('Show', 'Ipakita', 'Ipakita');
+    const t = e.target.querySelector('.toggle'); if (t) t.textContent = e.target.open ? T('Hide', 'Itago', 'Tagoa') : T('Show', 'Ipakita', 'Ipakita');
   }, true);
 
   /* Farm settings on the Watering screen recalculate straight away. */
@@ -965,7 +896,7 @@ ET₀ = ────────────────────────
     const y = window.scrollY; render(); window.scrollTo(0, y);
   });
 
-  document.addEventListener('submit', async e => {
+  document.addEventListener('submit', e => {
     if (e.target.id === 'etForm') {
       e.preventDefault();
       const fd = new FormData(e.target), m = {};
@@ -977,18 +908,6 @@ ET₀ = ────────────────────────
       const y = window.scrollY; render(); window.scrollTo(0, y);
       return toast(T('Calculated with your readings.', 'Nakuwenta gamit ang iyong readings.', 'Nakuwenta gamit ang imong readings.'));
     }
-    if (e.target.id !== 'dmgForm') return;
-    e.preventDefault();
-    if (!S.hazard || !S.dmg) return toast(T('Choose the cause and how bad the damage is.', 'Piliin ang sanhi at kung gaano kalala ang pinsala.', 'Pilia ang hinungdan ug kadako sa kadaot.'));
-    const fd = new FormData(e.target), file = fd.get('photo');
-    const img = file && file.size ? await resizeImage(file) : null;
-    S.reports.unshift({ hz: S.hazard, lvl: S.dmg, crop: +fd.get('crop'), area: +fd.get('area') || 0,
-      date: new Date().toISOString().slice(0, 10), lat: S.farm.lat, lon: S.farm.lon, img, step: 0 });
-    S.reports = S.reports.slice(0, 20);
-    store.set('reports', S.reports);
-    S.hazard = S.dmg = null;
-    render();
-    toast(T('Thank you! Your report was received.', 'Salamat! Natanggap ang iyong ulat.', 'Salamat! Nadawat ang imong report.'));
   });
 
   /* Sensor screen refreshes every 3 seconds (the simulated station logs every 10 minutes). */
