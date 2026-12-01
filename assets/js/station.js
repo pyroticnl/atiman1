@@ -1,4 +1,4 @@
-/* TerraFarm — SIMULATED weather station + soil sensors (until the real Arduino/ESP32 is connected).
+/* ATIMANI — SIMULATED weather station + soil sensors (until the real Arduino/ESP32 is connected).
  *
  * Produces what the real station will log: one reading every 10 minutes for the last 24 hours from
  *   SHT31 (air temp, humidity) · cup anemometer (wind) · DIY pyranometer (sunlight) ·

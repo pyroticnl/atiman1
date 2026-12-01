@@ -1,4 +1,4 @@
-/* TerraFarm — satellite greenness (NDVI) tracking.
+/* ATIMANI — satellite greenness (NDVI) tracking.
  *
  * This is the one module that uses REAL data. It needs no API key.
  *   Imagery: ESA Copernicus Sentinel-2 Level-2A (10 m pixels, a new pass every ~5 days)

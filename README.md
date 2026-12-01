@@ -1,4 +1,4 @@
-# TerraFarm — Climate-smart farm monitoring (prototype)
+# ATIMANI — Climate-smart farm monitoring (prototype)
 
 A simple, farmer-friendly prototype for farms from **Consolacion to Danao City, Cebu**
 (Consolacion, Liloan, Compostela, Danao), made for the research paper
@@ -67,6 +67,19 @@ The calculation steps are **optional**: tap **Show / Ipakita** under "How we got
 6. **Amount:** depth ÷ irrigation efficiency (drip 90 %, sprinkler 75 %, furrow/hose 60 %);
    litres = mm × area (1 mm on 1 m² = 1 L); pump hours = litres ÷ pump L/s.
 
+### What the farmer sees (Watering screen)
+
+1. **When to water** — "Next watering: Sat, 5 Dec · in 4 days · early morning, 6–9 AM" (or "Water today",
+   or "Don't water — soil is too wet"), with a soil-water bar and the orange "water before here" line.
+2. **How much each time** — litres **per plant** (with buckets of 10 L), litres for the **whole farm**
+   (and 200 L drums), and **how long to run the pump**.
+3. **This week** — 7-day strip; water days are marked with the amount, then "about every N days".
+4. **Why? See the calculation** (hidden until tapped) and **My farm settings** (hidden until tapped).
+
+Planning rule: water on the morning of the day the soil would pass the safe level (RAW) by evening;
+each time give back what the crop used, at most 25 mm so it soaks in; repeat when the soil reaches
+that level again. Litres per plant = mm × area per plant (typical spacing, e.g. corn 75 × 25 cm).
+
 Farm settings (crop, planting date, soil, method, pump flow) change the answer instantly.
 **Type my readings** lets you enter real measurements (e.g. from the station's LCD) instead.
 
@@ -84,7 +97,7 @@ in the app has to change.
 GPS only works on **https://** or **localhost**. Easiest: **GitHub Pages**
 (upload the files → Settings → Pages → Deploy from branch `main`, root).
 Locally: `python3 -m http.server 8000` → http://localhost:8000.
-`dist/terrafarm.html` is the whole app in one file (rebuild with `node build.js`); it still needs
+`dist/atimani.html` is the whole app in one file (rebuild with `node build.js`); it still needs
 internet for maps and satellite data.
 
 ## Files
@@ -99,12 +112,15 @@ assets/js/station.js       SIMULATED weather & soil station (replace with the re
 assets/js/app.js           screens, GPS, map, translations (Filipino / English / Bisaya)
 assets/vendor/leaflet/     Leaflet 1.9.4 map library (BSD-2 licence)
 test/validate-et.js        formula check against FAO-56 Example 18
-dist/terrafarm.html        single-file build
+dist/atimani.html        single-file build
 build.js                   makes the single-file build
 ```
 
 ## Limitations (for the paper)
 
+- The high-resolution "Photo" map is Esri's basemap mosaic, taken months to years ago (e.g. Tilhaong
+  Feb 2026, Danao city Apr 2025); recent changes such as new buildings may not appear. Sentinel-2
+  greenness is recent (every few days) but only 10 m sharp.
 - NDVI shows greenness, not the cause of a problem — a drop means "go and check the field".
 - Small farms (< ~0.25 ha) cover only a few 10 m pixels; rainy-season clouds leave gaps of weeks.
 - Hazard levels are an elevation/land-cover index, not official MGB/PAGASA hazard maps.

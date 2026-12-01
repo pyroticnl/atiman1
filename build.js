@@ -1,4 +1,4 @@
-/* Bundles the app into one self-contained HTML file: dist/terrafarm.html
+/* Bundles the app into one self-contained HTML file: dist/atimani.html
    Run:  node build.js
    NOTE: replacements use functions, not strings, so "$&", "$'" etc. inside the
    source code are never treated as replacement patterns. */
@@ -22,5 +22,5 @@ html = html.replace('</head>', () => `<style>\n${css}\n</style>\n</head>`);
 html = html.replace('</body>', () => `<script>\n${js}\n</script>\n</body>`);
 
 fs.mkdirSync(path.join(__dirname, 'dist'), { recursive: true });
-fs.writeFileSync(path.join(__dirname, 'dist/terrafarm.html'), html);
-console.log(`✓ dist/terrafarm.html (${(Buffer.byteLength(html) / 1024).toFixed(0)} KB)`);
+fs.writeFileSync(path.join(__dirname, 'dist/atimani.html'), html);
+console.log(`✓ dist/atimani.html (${(Buffer.byteLength(html) / 1024).toFixed(0)} KB)`);

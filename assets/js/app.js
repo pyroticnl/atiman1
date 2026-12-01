@@ -1,4 +1,4 @@
-/* TerraFarm — app shell and screens.
+/* ATIMANI — app shell and screens.
  *
  * REAL (works live):  GPS location + Sentinel-2 satellite greenness of the farm (screen "Farm").
  * SAMPLE (for show):  weather, irrigation advice, IoT sensor readings, warnings, SMS. These use
@@ -78,7 +78,7 @@
   const asDate = d => (typeof d === 'string' ? new Date(d + 'T00:00:00') : d);
   const fmtDate = d => { d = asDate(d); return `${d.getDate()} ${pick(MONTHS)[d.getMonth()]}`; };
   const fmtLong = d => { d = asDate(d); return `${d.getDate()} ${pick(MONTHS)[d.getMonth()]} ${d.getFullYear()}`; };
-  const daysAgo = iso => Math.max(0, Math.round((Date.now() - asDate(iso)) / 864e5));
+  const daysAgo = iso => { const t = new Date(); t.setHours(0, 0, 0, 0); return Math.max(0, Math.round((t - asDate(iso)) / 864e5)); };
 
   /* ---------- colours ---------- */
   const C = { ok: 'var(--ok)', watch: 'var(--watch)', warn: 'var(--warn)', danger: 'var(--danger)', sky: 'var(--sky)', soil: 'var(--soil)' };
@@ -117,10 +117,11 @@
 
   /* ---------- weather station + Penman–Monteith (assets/js/station.js, assets/js/et.js) ---------- */
   const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  S.irr = Object.assign({ crop: 'corn', plant: isoDay(addDays(-45)), soil: 'loam', method: 'sprinkler', pump: 2 }, store.get('irr', {}));
+  S.irr = Object.assign({ crop: 'corn', plant: isoDay(addDays(-45)), soil: 'loam', method: 'sprinkler', pump: 5 }, store.get('irr', {}));
   S.src = store.get('src', 'station');   // 'station' (simulated device) or 'manual' (typed readings)
   S.manual = store.get('manual', null);
   S.showSteps = store.get('showSteps', false);
+  S.showSettings = false;
   S.hz = null; S.hzBusy = false; S.hzErr = false;
 
   /* The 24-hour values the formula uses: from the station, or typed in by the user. */
@@ -142,26 +143,6 @@
     { en: 'Late season (ripening)', fil: 'Huling yugto (paghinog)', ceb: 'Katapusan (paghinog)' },
     { en: 'Past harvest time', fil: 'Lampas na sa anihan', ceb: 'Lapas na sa anihan' }
   ];
-
-  /* What the decision means, in plain words. */
-  function answerInfo(p) {
-    const r = p.r, crop = pick(r.crop.name).toLowerCase(), etc = r.etc.toFixed(1);
-    if (r.action === 'water') return { c: C.sky, ico: 'drop',
-      title: T('Water today', 'Magdilig ngayon', 'Bisbisi karon'),
-      text: T(`The soil has dried past the safe level for your ${crop}. Give about ${r.gross.toFixed(0)} mm (${r.gross.toFixed(0)} litres per square metre).`,
-              `Natuyo na ang lupa lampas sa ligtas na antas para sa iyong ${crop}. Magbigay ng mga ${r.gross.toFixed(0)} mm (${r.gross.toFixed(0)} litro bawat metro kuwadrado).`,
-              `Nauga na ang yuta lapas sa luwas nga lebel para sa imong ${crop}. Hatagi ug mga ${r.gross.toFixed(0)} mm (${r.gross.toFixed(0)} ka litro matag metro kuwadrado).`) };
-    if (r.action === 'toowet') return { c: C.sky, ico: 'wave',
-      title: T('Don’t water — soil is too wet', 'Huwag magdilig — sobrang basa ang lupa', 'Ayaw bisbisi — basa kaayo ang yuta'),
-      text: T('Make sure water can drain out of the field.', 'Tiyaking nakakaagos palabas ang tubig sa bukid.', 'Siguroha nga makaagas ang tubig gikan sa uma.') };
-    const n = r.days;
-    return { c: C.ok, ico: 'leaf',
-      title: n === 0 ? T('Not today — water tomorrow', 'Hindi ngayon — magdilig bukas', 'Dili karon — bisbisi ugma')
-                     : T(`Not yet — water in about ${n} days`, `Hindi pa — magdilig sa loob ng mga ${n} araw`, `Dili pa — bisbisi mga ${n} ka adlaw pa`),
-      text: T(`The soil still holds enough water. Your ${crop} uses about ${etc} mm a day.`,
-              `May sapat pang tubig ang lupa. Gumagamit ang iyong ${crop} ng mga ${etc} mm bawat araw.`,
-              `Igo pa ang tubig sa yuta. Ang imong ${crop} mogamit ug mga ${etc} mm matag adlaw.`) };
-  }
 
   function alerts() {
     const d2 = addDays(2), d5 = addDays(5);
@@ -235,66 +216,56 @@
 
   /* ================= SCREENS ================= */
 
+  /* ---------- watering answer in plain words ---------- */
+  const hm = h => { const t = Math.round(h * 60), H = Math.floor(t / 60), M = t % 60;
+    return H ? `${H} ${T('h', 'oras', 'ka oras')}${M ? ` ${M} min` : ''}` : `${M} min`; };
+  const half = x => { const v = Math.round(x * 2) / 2, w = Math.floor(v); return (w ? w : '') + (v % 1 ? '½' : '') || '½'; };
+  const buckets = L => L < 4 ? '' : T(`≈ ${half(L / 10)} bucket${L / 10 > 1.25 ? 's' : ''} (10 L)`, `≈ ${half(L / 10)} timba (10 L)`, `≈ ${half(L / 10)} ka balde (10 L)`);
+  const perPlantUnit = crop => crop.sp >= 0.15;   // small-spaced crops (peanut, mungbean) are easier per m²
+
+  function waterWords(p) {
+    const r = p.r;
+    const time = T('early morning, 6–9 AM', 'maagang umaga, 6–9 AM', 'sayo sa buntag, 6–9 AM');
+    if (r.action === 'toowet') return { c: C.sky, ico: 'wave', short: T('Don’t water', 'Huwag magdilig', 'Ayaw bisbisi'),
+      title: T('Don’t water — the soil is too wet', 'Huwag magdilig — sobrang basa ang lupa', 'Ayaw bisbisi — basa kaayo ang yuta'),
+      when: T('Make sure water can drain out of the field.', 'Tiyaking nakakaagos palabas ang tubig sa bukid.', 'Siguroha nga makaagas ang tubig gikan sa uma.') };
+    if (r.action === 'water') return { c: C.sky, ico: 'drop', short: T('Today', 'Ngayon', 'Karon'),
+      title: T('Water today', 'Magdilig ngayon', 'Bisbisi karon'),
+      when: T(`Best time: ${time}.`, `Pinakamainam: ${time}.`, `Labing maayo: ${time}.`) };
+    const d = addDays(r.days), day = `${dayName(d)}, ${fmtDate(d)}`;
+    const inN = r.days === 1 ? T('Tomorrow', 'Bukas', 'Ugma') : T(`In ${r.days} days`, `Sa loob ng ${r.days} araw`, `Sa ${r.days} ka adlaw`);
+    return { c: C.ok, ico: 'drop', short: day,
+      title: T(`Next watering: ${day}`, `Susunod na dilig: ${day}`, `Sunod nga bisbis: ${day}`),
+      when: `${inN} · ${time}. ` + T('No need to water before then.', 'Hindi kailangang magdilig bago iyon.', 'Dili kinahanglan magbisbis una niana.') };
+  }
+
   function viewHome() {
-    const w = SAMPLE.weather, sat = S.sat, lv = sat ? TF.sat.classify(sat.latest.ndvi) : null;
+    const sat = S.sat, lv = sat ? TF.sat.classify(sat.latest.ndvi) : null, p = plan(), w = waterWords(p), r = p.r;
     const hour = new Date().getHours();
     const hello = hour < 12 ? T('Good morning', 'Magandang umaga', 'Maayong buntag')
                 : hour < 18 ? T('Good afternoon', 'Magandang hapon', 'Maayong hapon')
                 : T('Good evening', 'Magandang gabi', 'Maayong gabii');
     const top = alerts()[0];
+    const amount = r.action === 'toowet' ? w.when
+      : perPlantUnit(r.crop) ? T(`${r.perPlant.toFixed(1)} L per plant`, `${r.perPlant.toFixed(1)} L bawat halaman`, `${r.perPlant.toFixed(1)} L matag tanom`)
+      : T(`${r.gross.toFixed(0)} L per square metre`, `${r.gross.toFixed(0)} L bawat metro kuwadrado`, `${r.gross.toFixed(0)} L matag metro kuwadrado`);
+    const tile = (go, c, ico, label, big, sub, extra = '') => `
+      <button class="hometile" style="--c:${c}" data-go="${go}" ${extra}>
+        <span class="ico">${icon(ico)}</span>
+        <span class="grow"><span class="lbl">${label}</span><strong>${big}</strong><span class="sub">${sub}</span></span>
+        <span class="chev" aria-hidden="true">›</span>
+      </button>`;
     return `
-      <div><div class="title">${hello}, ${T('farmer', 'magsasaka', 'mag-uuma')}!</div>
-        <div class="subtitle">${dayName(new Date())}, ${fmtLong(new Date())} · Consolacion–Danao, Cebu</div></div>
-
-      <div class="card stripe" style="--c:${sat ? GREEN[lv].c : 'var(--leaf)'}">
-        ${tag(true)}
-        <h2>${T('My farm’s greenness', 'Luntian ng aking bukid', 'Kalunhaw sa akong uma')}</h2>
-        ${sat ? `
-          <div class="answer" style="margin-top:10px;--c:${GREEN[lv].c}">
-            <div class="big-ico">${icon('leaf')}</div>
-            <div><strong>${pick(GREEN[lv].name)}</strong>
-              <p>Satellite: ${fmtDate(sat.latest.date)} · NDVI ${sat.latest.ndvi.toFixed(2)}</p></div>
-          </div>
-          <button class="btn ghost block" style="margin-top:12px" data-go="farm">${icon('sat')} ${T('View on map', 'Tingnan sa mapa', 'Tan-awa sa mapa')}</button>`
-        : `
-          <p class="muted" style="margin:8px 0 12px">${T('Use satellite imagery to see if your crops are green and healthy.',
-            'Gamitin ang satellite para makita kung luntian at malusog ang iyong tanim.',
-            'Gamita ang satellite aron makita kung lunhaw ug himsog ang imong tanom.')}</p>
-          <button class="btn block" data-go="farm" data-autorun="1">${icon('sat')} ${T('Check my farm', 'Suriin ang aking bukid', 'Susiha akong uma')}</button>`}
-      </div>
-
-      <div class="card">
-        ${tag(false)}
-        <h2>${T('Weather today', 'Panahon ngayon', 'Panahon karon')}</h2>
-        <div class="row" style="margin-top:10px">
-          <div style="color:var(--sky)">${iconSized(w.sky, 56)}</div>
-          <div class="grow"><div class="bigval num">${w.t}°</div>
-            <div class="muted small">${T('Feels like', 'Pakiramdam', 'Mobati nga')} ${w.feels}° · ${T('Cloudy, chance of afternoon rain', 'Maulap, posibleng umulan sa hapon', 'Panganod, basin moulan sa hapon')}</div></div>
-          <div style="text-align:right"><div class="num" style="font-size:24px;font-weight:800;color:var(--sky)">${w.rain}%</div><div class="small muted">${T('rain', 'ulan', 'ulan')}</div></div>
-        </div>
-      </div>
-
-      ${(() => { const p = plan(), a = answerInfo(p); return `
-      <div class="card stripe" style="--c:${a.c}">
-        ${tag(S.src === 'manual' ? 'manual' : 'sim')}
-        <h2>${T('Should I water today?', 'Kailangan bang magdilig?', 'Kinahanglan ba magbisbis?')}</h2>
-        <div class="answer" style="margin-top:10px;--c:${a.c}">
-          <div class="big-ico">${icon(a.ico)}</div>
-          <div><strong>${a.title}</strong><p>${a.text}</p></div>
-        </div>
-        <button class="btn ghost block" style="margin-top:12px" data-go="water">${T('How was this decided?', 'Paano ito napagpasyahan?', 'Giunsa kini pagdesisyon?')}</button>
-      </div>`; })()}
-
-      <div class="card stripe" style="--c:${top.c}">
-        ${tag(!!top.real)}
-        <h2>${T('Warning', 'Babala', 'Pasidaan')}</h2>
-        <div class="alert" style="margin-top:10px;--c:${top.c}">
-          <div class="ico">${icon(top.ico)}</div>
-          <div class="grow"><div class="level">${top.lvl}</div><h3>${top.title}</h3></div>
-        </div>
-        <button class="btn ghost block" style="margin-top:12px" data-go="alerts">${T('What should I do?', 'Ano ang dapat kong gawin?', 'Unsa akong buhaton?')}</button>
-      </div>
-
+      <div><div class="title">${hello}!</div>
+        <div class="subtitle">${dayName(new Date())}, ${fmtLong(new Date())}</div></div>
+      ${tile('water', w.c, w.ico, T('Watering', 'Pagdidilig', 'Pagbisbis'),
+        r.action === 'wait' ? w.short : w.title,
+        r.action === 'wait' ? `${r.days === 1 ? T('Tomorrow', 'Bukas', 'Ugma') : T(`In ${r.days} days`, `Sa loob ng ${r.days} araw`, `Sa ${r.days} ka adlaw`)} · ${amount}` : amount)}
+      ${tile('farm', sat ? GREEN[lv].c : 'var(--leaf)', 'leaf', T('Crop health (satellite)', 'Kalusugan ng tanim (satellite)', 'Kahimsog sa tanom (satellite)'),
+        sat ? pick(GREEN[lv].name) : T('Check my farm', 'Suriin ang bukid', 'Susiha akong uma'),
+        sat ? `${fmtDate(sat.latest.date)} · NDVI ${sat.latest.ndvi.toFixed(2)}` : T('Tap to see how green your crop is', 'Pindutin para makita ang luntian ng tanim', 'Pindota aron makita ang kalunhaw sa tanom'),
+        sat ? '' : 'data-autorun="1"')}
+      ${tile('alerts', top.c, top.ico, T('Warnings', 'Babala', 'Pasidaan') + ` (${alerts().length})`, top.title, top.lvl)}
       <button class="btn soil block" data-go="alerts" data-scroll="report">${icon('cam')} ${T('Report crop damage', 'Mag-ulat ng pinsala sa tanim', 'I-report ang kadaot sa tanom')}</button>`;
   }
 
@@ -388,7 +359,6 @@
       <div class="hint">${iconSized('hand', 18)} ${T('Or tap the map / drag the pin to place your farm.',
         'O i-tap ang mapa / ilipat ang pin para ilagay ang bukid.',
         'O tuplok/ibalhin ang pin sa mapa aron ibutang ang uma.')}</div>
-      ${hzCard()}
       <div class="card">
         <h2>${T('Farm size', 'Laki ng bukid', 'Gidak-on sa uma')}</h2>
         <div class="chips" style="margin-top:10px">
@@ -397,7 +367,8 @@
         <p class="small muted" style="margin:10px 0 12px">${iconSized('pin', 16, 'vertical-align:-3px')} ${f.lat.toFixed(5)}, ${f.lon.toFixed(5)} · ${srcTxt}</p>
         <button class="btn block" data-act="run" ${S.satBusy ? 'disabled' : ''}>${S.satBusy ? '<span class="spin"></span>' : icon('leaf')} ${T('Check greenness', 'Suriin ang luntian', 'Susiha ang kalunhaw')}</button>
       </div>
-      ${result}`;
+      ${result}
+      ${hzCard()}`;
   }
 
   /* "Hazards at your farm" — real elevation + land cover at the pin. */
@@ -432,28 +403,76 @@
   }
 
   function viewWater() {
-    const p = plan(), r = p.r, d = p.d, pm = r.pm, a = answerInfo(p), f = (v, n = 1) => (+v).toFixed(n);
+    const p = plan(), r = p.r, d = p.d, pm = r.pm, w = waterWords(p), f = (v, n = 1) => (+v).toFixed(n);
     const manual = S.src === 'manual';
     const avail = Math.max(0, r.taw - r.dr), fillPct = r.taw ? (avail / r.taw) * 100 : 0, trigPct = r.taw ? ((r.taw - r.raw) / r.taw) * 100 : 0;
-    const drums = Math.round(r.litres / 200);
     const devs = manual ? T('typed by you', 'tinype mo', 'imong gi-type') : null;
     const step = (n, title, body) => `<div class="step"><div class="n">${n}</div><div class="grow"><h3>${title}</h3>${body}</div></div>`;
     const opt = (obj, cur) => Object.entries(obj).map(([k, v]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${pick(v.name)}</option>`).join('');
     const mf = S.manual || { tmax: +f(d.tmax), tmin: +f(d.tmin), rhmax: +f(d.rhmax, 0), rhmin: +f(d.rhmin, 0), u2: +f(d.u2), rs: +f(d.rs), rain: +f(d.rain), sm: +f(d.sm) };
     const input = (k, label, unit, step = '0.1') => `<label class="field"><span>${label} <small class="muted">${unit}</small></span><input name="${k}" type="number" inputmode="decimal" step="${step}" value="${mf[k]}" required></label>`;
+    const byPlant = perPlantUnit(r.crop);
+    const unitAmt = x => byPlant ? `${f(x * r.crop.sp)} L` : `${f(x, 0)} L`;
+    const unitName = byPlant ? T('per plant', 'bawat halaman', 'matag tanom') : T('per square metre', 'bawat metro kuwadrado', 'matag metro kuwadrado');
+    const days7 = r.plan7.map(x => ({ ...x, date: addDays(x.day) }));
+    const methodName = pick(r.method.name).toLowerCase();
 
     return `
       <div><div class="title">${T('Watering', 'Pagdidilig', 'Pagbisbis')}</div>
-        <div class="subtitle">${T('Calculated from your sensors with the FAO-56 Penman–Monteith formula',
-          'Kinuwenta mula sa iyong mga sensor gamit ang FAO-56 Penman–Monteith',
-          'Gikuwenta gikan sa imong mga sensor gamit ang FAO-56 Penman–Monteith')}</div></div>
+        <div class="subtitle">${pick(r.crop.name)} · ${p.dap} ${T('days old', 'araw na', 'ka adlaw na')} · ${S.farm.ha} ha · ${pick(r.method.name)}
+          <button class="linkbtn" data-act="settings">${T('Change', 'Baguhin', 'Usba')}</button></div></div>
 
-      <div class="chips" role="group">
-        <button class="chip" data-src="station" aria-pressed="${!manual}">${iconSized('chip', 18, 'vertical-align:-4px')} ${T('Sensor station', 'Sensor station', 'Sensor station')}</button>
-        <button class="chip" data-src="manual" aria-pressed="${manual}">${iconSized('hand', 18, 'vertical-align:-4px')} ${T('Type my readings', 'I-type ang readings', 'I-type akong readings')}</button>
+      <div class="card stripe" style="--c:${w.c}">
+        <h2>${T('When to water', 'Kailan magdidilig', 'Kanus-a magbisbis')}</h2>
+        <div class="answer" style="margin-top:10px;--c:${w.c}">
+          <div class="big-ico">${icon(w.ico)}</div>
+          <div><strong>${w.title}</strong><p>${w.when}</p></div>
+        </div>
+        <div style="margin-top:14px">
+          <div class="row small"><b class="grow">${T('Water in the soil now', 'Tubig sa lupa ngayon', 'Tubig sa yuta karon')}</b><span class="num muted">${f(fillPct, 0)}%</span></div>
+          <div class="tank"><i style="width:${fillPct}%"></i><b style="left:${trigPct}%"></b></div>
+          <p class="small muted" style="margin:6px 0 0">${T('Water before it drops to the orange line.', 'Magdilig bago umabot sa kulay-kahel na linya.', 'Bisbisi una moabot sa kahel nga linya.')}</p>
+        </div>
       </div>
 
-      ${manual ? `<div class="card">
+      ${r.action !== 'toowet' ? `
+      <div class="card">
+        <h2>${T('How much each time', 'Gaano karami bawat dilig', 'Pila matag bisbis')}</h2>
+        <div class="amt"><span class="ico" style="color:var(--sky)">${icon('drop')}</span>
+          <div class="grow"><div class="v num">${unitAmt(r.gross)} <small>${unitName}</small></div>
+          <div class="small muted">${byPlant ? buckets(r.perPlant) : T('1 square metre = 1 m × 1 m', '1 metro kuwadrado = 1 m × 1 m', '1 metro kuwadrado = 1 m × 1 m')}</div></div></div>
+        <div class="amt"><span class="ico" style="color:var(--leaf)">${icon('home')}</span>
+          <div class="grow"><div class="v num">${Math.round(r.litres).toLocaleString()} L <small>${T('whole farm', 'buong bukid', 'tibuok uma')}</small></div>
+          <div class="small muted">${S.farm.ha} ha${byPlant ? ` · ≈ ${r.plants.toLocaleString()} ${T('plants', 'halaman', 'ka tanom')}` : ''} · ≈ ${Math.round(r.litres / 200).toLocaleString()} ${T('drums (200 L)', 'drum (200 L)', 'ka drum (200 L)')}</div></div></div>
+        <div class="amt"><span class="ico" style="color:var(--soil)">${icon('gauge')}</span>
+          <div class="grow"><div class="v num">${hm(r.hours)} <small>${T('pump running', 'tagal ng bomba', 'dagan sa bomba')}</small></div>
+          <div class="small muted">${T(`with your ${S.irr.pump} L/s pump and ${methodName}`, `gamit ang ${S.irr.pump} L/s na bomba at ${methodName}`, `gamit ang ${S.irr.pump} L/s nga bomba ug ${methodName}`)}</div></div></div>
+        <ul class="tips">
+          <li>${T('Water slowly at the base of the plants so it soaks in.', 'Diligan nang dahan-dahan sa puno ng halaman para sumipsip.', 'Bisbisi hinay-hinay sa punoan sa tanom aron mosuhop.')}</li>
+          <li>${T('If it takes longer than one morning, continue the next morning.', 'Kung hindi matapos sa isang umaga, ituloy kinabukasan ng umaga.', 'Kung dili mahuman sa usa ka buntag, padayona sa sunod buntag.')}</li>
+          <li>${T('If it rains hard, wait — the plan updates by itself.', 'Kung umulan nang malakas, maghintay — kusang nag-a-update ang plano.', 'Kung mokusog ang ulan, hulat — kusang mo-update ang plano.')}</li>
+        </ul>
+      </div>` : ''}
+
+      <div class="card">
+        <h2>${T('This week', 'Ngayong linggo', 'Karong semanaha')}</h2>
+        <div class="week7">
+          ${days7.map(x => `<div class="d7 ${x.net ? 'on' : ''}"><b>${x.day === 0 ? T('Today', 'Ngayon', 'Karon') : dayName(x.date)}</b><span class="muted">${x.date.getDate()}</span>
+            ${x.net ? `${iconSized('drop', 22)}<span class="num">${unitAmt(x.gross)}</span>` : '<span class="dash">–</span>'}</div>`).join('')}
+        </div>
+        <p class="small muted" style="margin:10px 0 0">${r.action === 'toowet' ? T('No watering needed while the soil is this wet.', 'Walang dilig habang ganito kabasa ang lupa.', 'Walay bisbis samtang basa pa kaayo ang yuta.')
+          : `${iconSized('drop', 14, 'vertical-align:-2px;color:var(--sky)')} = ${T('water that day', 'magdilig sa araw na iyon', 'bisbisi nianang adlawa')} (${unitName}). ` +
+            (r.every ? T(`After that, about every ${r.every} days.`, `Pagkatapos, mga bawat ${r.every} araw.`, `Human niana, mga matag ${r.every} ka adlaw.`) : '')}</p>
+      </div>
+
+      <details class="card solution" ${S.showSteps ? 'open' : ''}>
+        <summary><span class="grow">${T('Why? See the calculation', 'Bakit? Tingnan ang kuwenta', 'Ngano? Tan-awa ang kuwenta')}</span>
+          <span class="toggle">${S.showSteps ? T('Hide', 'Itago', 'Tagoa') : T('Show', 'Ipakita', 'Ipakita')}</span></summary>
+        <div class="chips" role="group" style="margin-top:12px">
+          <button class="chip" data-src="station" aria-pressed="${!manual}">${iconSized('chip', 18, 'vertical-align:-4px')} ${T('Sensor station (simulated)', 'Sensor station (simulated)', 'Sensor station (simulated)')}</button>
+          <button class="chip" data-src="manual" aria-pressed="${manual}">${iconSized('hand', 18, 'vertical-align:-4px')} ${T('Type my readings', 'I-type ang readings', 'I-type akong readings')}</button>
+        </div>
+      ${manual ? `<div class="subcard">
         <h2>${T('Your readings (last 24 hours)', 'Iyong readings (huling 24 oras)', 'Imong readings (miaging 24 ka oras)')}</h2>
         <form id="etForm" class="grid2" style="margin-top:12px">
           ${input('tmax', T('Highest temp', 'Pinakamataas na init', 'Pinakataas nga init'), '°C')}
@@ -468,35 +487,6 @@
         </form>
         <p class="small muted" style="margin:10px 0 0">${T('Tip: average W/m² × 0.0864 = MJ/m² per day.', 'Tip: karaniwang W/m² × 0.0864 = MJ/m² bawat araw.', 'Tip: kasagaran nga W/m² × 0.0864 = MJ/m² matag adlaw.')}</p>
       </div>` : ''}
-
-      <div class="card stripe" style="--c:${a.c}">
-        ${tag(manual ? 'manual' : 'sim')}
-        <h2>${T('Today’s answer', 'Sagot ngayon', 'Tubag karon')}</h2>
-        <div class="answer" style="margin-top:10px;--c:${a.c}">
-          <div class="big-ico">${icon(a.ico)}</div>
-          <div><strong>${a.title}</strong><p>${a.text}</p></div>
-        </div>
-        <div style="margin-top:16px">
-          <div class="row small"><b class="grow">${T('Water left in the soil', 'Tubig na natitira sa lupa', 'Tubig nga nabilin sa yuta')}</b><span class="num">${f(avail, 0)} / ${f(r.taw, 0)} mm</span></div>
-          <div class="tank"><i style="width:${fillPct}%"></i><b style="left:${trigPct}%"></b></div>
-          <div class="row small muted"><span class="grow">${T('Empty (plants wilt)', 'Ubos (nalalanta)', 'Wala (malaya)')}</span><span>${T('Full', 'Puno', 'Puno')}</span></div>
-          <p class="small" style="margin:6px 0 0">${iconSized('warn', 15, 'vertical-align:-2px;color:var(--warn)')} ${T('Water when it drops to the orange line.', 'Magdilig kapag umabot sa kulay-kahel na linya.', 'Bisbisi kung moabot na sa kahel nga linya.')}</p>
-        </div>
-        ${r.action !== 'toowet' ? `
-        <h2 style="margin-top:16px">${r.action === 'water' ? T('Give this much water', 'Ganito karaming tubig', 'Ingon ani kadaghan nga tubig') : T('When it’s time, give', 'Pagdating ng oras, magbigay ng', 'Inig abot sa oras, hatagi ug')}</h2>
-        <div class="tiles" style="margin-top:8px">
-          <div class="tile" style="--c:var(--sky)"><div class="lbl">${icon('drop')} ${T('Water', 'Tubig', 'Tubig')}</div>
-            <div class="val num">${drums.toLocaleString()}<small>${T('drums', 'drum', 'ka drum')}</small></div>
-            <div class="st">${Math.round(r.litres).toLocaleString()} L · ${f(r.gross, 0)} mm</div></div>
-          <div class="tile" style="--c:var(--soil)"><div class="lbl">${icon('gauge')} ${T('Pump time', 'Oras ng bomba', 'Oras sa bomba')}</div>
-            <div class="val num">${f(r.hours)}<small>${T('hours', 'oras', 'oras')}</small></div>
-            <div class="st" style="color:var(--muted)">${S.irr.pump} L/s · ${S.farm.ha} ha</div></div>
-        </div>` : ''}
-      </div>
-
-      <details class="card solution" ${S.showSteps ? 'open' : ''}>
-        <summary><span class="grow">${T('How we got this answer', 'Paano namin nakuha ang sagot', 'Giunsa namo pagkuha sa tubag')}</span>
-          <span class="toggle">${S.showSteps ? T('Hide', 'Itago', 'Tagoa') : T('Show', 'Ipakita', 'Ipakita')}</span></summary>
         <div class="stepper">
           ${step(1, T('Read the sensors (last 24 hours)', 'Basahin ang mga sensor (huling 24 oras)', 'Basaha ang mga sensor (miaging 24 ka oras)'), `
             <table class="kv">
@@ -546,43 +536,47 @@ ET₀ = ────────────────────────
             <p class="small">${pick(r.soil.name)}: ${T('full', 'puno', 'puno')} θfc = ${f(r.soil.fc * 100, 0)}%, ${T('wilting', 'nalalanta', 'malaya')} θwp = ${f(r.soil.wp * 100, 0)}% · ${T('roots', 'ugat', 'gamot')} Zr = ${f(r.cs.zr, 2)} m</p>
             <table class="kv">
               <tr><td>TAW = 1000 (θfc − θwp) Zr</td><td>${f(r.taw)} mm</td></tr>
-              <tr><td>RAW = p × TAW (p = ${r.crop.p})</td><td>${f(r.raw)} mm</td></tr>
-              <tr><td>${T('Dried out', 'Natuyo', 'Nauga')} Dr = 1000 (θfc − θ) Zr</td><td>${f(r.dr)} mm</td></tr>
+              <tr><td>${T('Safe level', 'Ligtas na antas', 'Luwas nga lebel')} RAW = p × TAW (p = ${r.crop.p})</td><td>${f(r.raw)} mm</td></tr>
+              <tr><td>${T('Dried out now', 'Natuyo ngayon', 'Nauga karon')} Dr = 1000 (θfc − θ) Zr</td><td>${f(r.dr)} mm</td></tr>
             </table>
             <div class="result">${r.action === 'toowet' ? `θ ${f(d.sm)}% > θfc → ${T('too wet', 'sobrang basa', 'basa kaayo')}`
-              : r.dr >= r.raw ? `Dr ${f(r.dr)} ≥ RAW ${f(r.raw)} → <b>${T('water now', 'magdilig na', 'bisbisi na')}</b>`
-              : `Dr ${f(r.dr)} < RAW ${f(r.raw)} → <b>${T('enough water', 'sapat pa', 'igo pa')}</b> · (${f(r.raw)} − ${f(r.dr)}) ÷ ${f(r.etc, 2)} ≈ ${r.days} ${T('days', 'araw', 'ka adlaw')}`}</div>`)}
+              : `${T('Water on the morning the soil would pass the safe level by evening', 'Magdilig sa umaga ng araw na lalampas sa ligtas na antas pagsapit ng gabi', 'Bisbisi sa buntag sa adlaw nga molapas sa luwas nga lebel pagkagabii')}: Dr + ${r.days} × ETc + ETc ≥ RAW → <b>${r.days === 0 ? T('today', 'ngayon', 'karon') : fmtDate(addDays(r.days))}</b>`}</div>`)}
           ${step(6, T('How much to give', 'Gaano karami ang ibibigay', 'Pila ang ihatag'), r.action === 'toowet'
             ? `<p class="small">${T('No water needed.', 'Hindi kailangan ng tubig.', 'Dili kinahanglan ug tubig.')}</p>`
-            : `<p class="small">${pick(r.method.name)}: ${T('only', 'tanging', 'ang')} ${f(r.method.eff * 100, 0)}% ${T('of the water reaches the roots', 'ng tubig ang umaabot sa ugat', 'sa tubig ang moabot sa gamot')}.</p>
+            : `<p class="small">${T(`Give back what the crop used, at most ${TF.et.SESSION_MAX} mm at a time so it soaks in. With ${methodName} only ${f(r.method.eff * 100, 0)}% reaches the roots.`,
+                 `Ibalik ang nagamit ng tanim, hanggang ${TF.et.SESSION_MAX} mm bawat dilig para sumipsip. Sa ${methodName}, ${f(r.method.eff * 100, 0)}% lang ang umaabot sa ugat.`,
+                 `Ibalik ang nagamit sa tanom, hangtod ${TF.et.SESSION_MAX} mm matag bisbis aron mosuhop. Sa ${methodName}, ${f(r.method.eff * 100, 0)}% ra ang moabot sa gamot.`)}</p>
               <div class="result">${f(r.netDepth)} mm ÷ ${r.method.eff} = <b>${f(r.gross)} mm</b> = ${f(r.gross)} L/m²</div>
-              <div class="result">${f(r.gross)} mm × ${S.farm.ha} ha × 10,000 m² = <b>${Math.round(r.litres).toLocaleString()} L</b></div>`)}
+              ${byPlant ? `<div class="result">${f(r.gross)} L/m² × ${r.crop.sp.toFixed(3)} m² (${r.crop.spLabel}) = <b>${f(r.perPlant)} L ${T('per plant', 'bawat halaman', 'matag tanom')}</b></div>` : ''}
+              <div class="result">${f(r.gross)} mm × ${S.farm.ha} ha × 10,000 m² = <b>${Math.round(r.litres).toLocaleString()} L</b> ÷ ${S.irr.pump} L/s = <b>${hm(r.hours)}</b></div>`)}
         </div>
       </details>
 
-      <div class="card">
-        <h2>${T('My farm settings', 'Settings ng aking bukid', 'Settings sa akong uma')}</h2>
+      <details class="card solution settings" id="settings" ${S.showSettings ? 'open' : ''}>
+        <summary><span class="grow">${T('My farm settings', 'Settings ng aking bukid', 'Settings sa akong uma')}</span>
+          <span class="toggle">${S.showSettings ? T('Hide', 'Itago', 'Tagoa') : T('Show', 'Ipakita', 'Ipakita')}</span></summary>
         <div class="grid2" style="margin-top:12px">
           <label class="field"><span>${T('Crop', 'Tanim', 'Tanom')}</span><select data-irr="crop">${opt(TF.et.CROPS, S.irr.crop)}</select></label>
           <label class="field"><span>${T('Planting date', 'Petsa ng pagtanim', 'Petsa sa pagtanom')}</span><input data-irr="plant" type="date" value="${S.irr.plant}" max="${isoDay(new Date())}"></label>
           <label class="field"><span>${T('Soil type', 'Uri ng lupa', 'Klase sa yuta')}</span><select data-irr="soil">${opt(TF.et.SOILS, S.irr.soil)}</select></label>
           <label class="field"><span>${T('Watering method', 'Paraan ng pagdilig', 'Paagi sa pagbisbis')}</span><select data-irr="method">${opt(TF.et.METHODS, S.irr.method)}</select></label>
           <label class="field"><span>${T('Pump flow', 'Daloy ng bomba', 'Agas sa bomba')} <small class="muted">L/s</small></span><input data-irr="pump" type="number" min="0.1" step="0.1" value="${S.irr.pump}"></label>
-          <div class="field"><span>${T('Farm size', 'Laki ng bukid', 'Gidak-on sa uma')}</span><button class="btn ghost" data-go="farm" style="min-height:50px">${S.farm.ha} ha ›</button></div>
+          <div class="field"><span>${T('Farm size', 'Laki ng bukid', 'Gidak-on sa uma')}</span><button class="btn ghost" data-go="farm" style="min-height:46px">${S.farm.ha} ha ›</button></div>
         </div>
-      </div>`;
+        <p class="small muted" style="margin:10px 0 0">${T('Plant spacing used', 'Layo ng tanim na ginamit', 'Gilay-on sa tanom nga gigamit')}: ${r.crop.spLabel}</p>
+      </details>`;
   }
 
   function viewSensor() {
     return `
       <div><div class="title">${T('Farm Sensors', 'Sensor sa Bukid', 'Sensor sa Uma')}</div>
-        <div class="subtitle">${T('Readings from the TerraFarm weather & soil station', 'Readings mula sa TerraFarm weather at soil station', 'Readings gikan sa TerraFarm weather ug soil station')}</div></div>
+        <div class="subtitle">${T('Readings from the ATIMANI weather & soil station', 'Readings mula sa ATIMANI weather at soil station', 'Readings gikan sa ATIMANI weather ug soil station')}</div></div>
 
       <div class="card">
         ${tag('sim')}
         <div class="row">
           <div style="color:var(--sky)">${iconSized('chip', 40)}</div>
-          <div class="grow"><b>TerraFarm Station</b><div class="small muted">${T('No device connected yet — showing simulated readings. Logs every 10 minutes.',
+          <div class="grow"><b>ATIMANI Station</b><div class="small muted">${T('No device connected yet — showing simulated readings. Logs every 10 minutes.',
             'Wala pang device na nakakonekta — simulated na readings ang ipinapakita. Nagtatala bawat 10 minuto.',
             'Wala pay device nga konektado — simulated nga readings ang gipakita. Nagtala matag 10 ka minuto.')}</div></div>
         </div>
@@ -591,8 +585,8 @@ ET₀ = ────────────────────────
       <p class="small" style="margin:0"><span class="fbadge">ƒ ${T('Formula', 'Formula', 'Pormula')}</span> = ${T('used to calculate watering', 'ginagamit sa pagkuwenta ng dilig', 'gamiton sa pagkuwenta sa bisbis')}</p>
       <div class="tiles" id="sensorTiles">${sensorTiles()}</div>
 
-      <div class="card">
-        <h2>${T('Station parts', 'Mga piyesa ng station', 'Mga piyesa sa station')}</h2>
+      <details class="card solution">
+        <summary><span class="grow">${T('Station parts', 'Mga piyesa ng station', 'Mga piyesa sa station')}</span><span class="toggle">${T('Show', 'Ipakita', 'Ipakita')}</span></summary>
         <table class="kv" style="margin-top:8px">
           <tr><td>${T('Controller', 'Controller', 'Controller')}</td><td>Arduino Uno R3 / ESP32</td></tr>
           <tr><td>${T('Air temp & humidity', 'Init at halumigmig', 'Init ug kaumog')}</td><td>SHT31</td></tr>
@@ -605,7 +599,7 @@ ET₀ = ────────────────────────
           <tr><td>${T('Clock (daily max/min)', 'Orasan (araw-araw na max/min)', 'Orasan (adlaw-adlaw nga max/min)')}</td><td>DS3231</td></tr>
           <tr><td>${T('Display', 'Display', 'Display')}</td><td>LCD 16×2 I2C</td></tr>
         </table>
-      </div>`;
+      </details>`;
   }
 
   function sensorTiles() {
@@ -664,9 +658,9 @@ ET₀ = ────────────────────────
 
   function viewAlerts() {
     const list = alerts(), first = list.find(a => !a.real) || list[0];
-    const sms = T(`TERRAFARM WARNING: ${first.title} (Consolacion–Danao). ${first.todo[0]}. ${first.todo[1]}. -TerraFarm`,
-                  `TERRAFARM BABALA: ${first.title} (Consolacion–Danao). ${first.todo[0]}. ${first.todo[1]}. -TerraFarm`,
-                  `TERRAFARM PASIDAAN: ${first.title} (Consolacion–Danao). ${first.todo[0]}. ${first.todo[1]}. -TerraFarm`);
+    const sms = T(`ATIMANI WARNING: ${first.title} (Consolacion–Danao). ${first.todo[0]}. ${first.todo[1]}. -ATIMANI`,
+                  `ATIMANI BABALA: ${first.title} (Consolacion–Danao). ${first.todo[0]}. ${first.todo[1]}. -ATIMANI`,
+                  `ATIMANI PASIDAAN: ${first.title} (Consolacion–Danao). ${first.todo[0]}. ${first.todo[1]}. -ATIMANI`);
     const parts = Math.ceil(sms.length / 160);
     const steps = [T('Reported', 'Naiulat', 'Na-report'), T('Checked by MAO', 'Sinuri ng MAO', 'Gisusi sa MAO'), T('Aid received', 'Natanggap ang tulong', 'Nakadawat og tabang')];
     return `
@@ -684,7 +678,7 @@ ET₀ = ────────────────────────
       <div class="card">
         ${tag(false)}
         <h2>${T('SMS to farmers', 'SMS sa mga magsasaka', 'SMS sa mga mag-uuma')}</h2>
-        <div class="sms" style="margin-top:10px"><div class="from">TERRAFARM · ${T('just now', 'ngayon lang', 'karon lang')}</div><div class="bubble">${sms}</div></div>
+        <div class="sms" style="margin-top:10px"><div class="from">ATIMANI · ${T('just now', 'ngayon lang', 'karon lang')}</div><div class="bubble">${sms}</div></div>
         <p class="small muted" style="margin:8px 0 10px">${sms.length} ${T('characters', 'titik', 'ka letra')} · ${parts} SMS</p>
         <button class="btn block" data-act="sms">${icon('send')} ${T('Send to 48 farmers', 'Ipadala sa 48 magsasaka', 'Ipadala sa 48 ka mag-uuma')}</button>
       </div>
@@ -948,6 +942,7 @@ ET₀ = ────────────────────────
     const act = b.dataset.act;
     if (act === 'gps') gps();
     if (act === 'run') runSat();
+    if (act === 'settings') { S.showSettings = true; const el = $('#settings'); if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
     if (act === 'hz') runHz();
     if (act === 'sms') toast(T('Sent to 48 farmers (demo)', 'Naipadala sa 48 magsasaka (demo)', 'Napadala sa 48 ka mag-uuma (demo)'));
   });
@@ -955,7 +950,8 @@ ET₀ = ────────────────────────
   /* Remember whether the calculation steps are shown or hidden. */
   document.addEventListener('toggle', e => {
     if (!e.target.classList || !e.target.classList.contains('solution')) return;
-    S.showSteps = e.target.open; store.set('showSteps', S.showSteps);
+    if (e.target.classList.contains('settings')) S.showSettings = e.target.open;
+    else { S.showSteps = e.target.open; store.set('showSteps', S.showSteps); }
     const t = e.target.querySelector('.toggle'); if (t) t.textContent = S.showSteps ? T('Hide', 'Itago', 'Tagoa') : T('Show', 'Ipakita', 'Ipakita');
   }, true);
 

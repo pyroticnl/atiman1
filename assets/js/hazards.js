@@ -1,4 +1,4 @@
-/* TerraFarm — hazard estimate for any spot in the Consolacion–Danao area (REAL data).
+/* ATIMANI — hazard estimate for any spot in the Consolacion–Danao area (REAL data).
  *
  * Data (free, no key, via Microsoft Planetary Computer):
  *   - Copernicus DEM GLO-30: elevation, 30 m. The area straddles 124°E, so two 1° tiles are used.

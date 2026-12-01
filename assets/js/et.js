@@ -1,4 +1,4 @@
-/* TerraFarm — FAO-56 Penman–Monteith reference evapotranspiration and irrigation decision.
+/* ATIMANI — FAO-56 Penman–Monteith reference evapotranspiration and irrigation decision.
  *
  * Reference: Allen, Pereira, Raes & Smith (1998). Crop evapotranspiration — Guidelines for computing
  * crop water requirements. FAO Irrigation and Drainage Paper 56. Equation numbers refer to that paper.
@@ -44,14 +44,15 @@ TF.et = (() => {
     return { et0, tmean, P, gamma, delta, es, ea, vpd: es - ea, Ra, Rso, Rns, Rnl, Rn, G, radTerm, aeroTerm };
   }
 
-  /* Crops (FAO-56 Tables 12 & 22, stage lengths shortened to typical Philippine varieties). */
+  /* Crops (FAO-56 Tables 12 & 22, stage lengths shortened to typical Philippine varieties).
+     sp = area per plant (m²) from a typical planting distance, used to say "litres per plant". */
   const CROPS = {
-    corn:        { name: { en: 'Corn', fil: 'Mais', ceb: 'Mais' },             kc: [0.30, 1.20, 0.60], len: [20, 30, 40, 20], zr: [0.30, 1.00], p: 0.55 },
-    eggplant:    { name: { en: 'Eggplant', fil: 'Talong', ceb: 'Talong' },      kc: [0.60, 1.05, 0.90], len: [30, 40, 40, 20], zr: [0.25, 0.80], p: 0.45 },
-    tomato:      { name: { en: 'Tomato', fil: 'Kamatis', ceb: 'Kamatis' },      kc: [0.60, 1.15, 0.80], len: [30, 40, 40, 25], zr: [0.25, 0.80], p: 0.40 },
-    sweetpotato: { name: { en: 'Sweet potato', fil: 'Kamote', ceb: 'Kamote' },  kc: [0.50, 1.15, 0.65], len: [20, 30, 50, 20], zr: [0.30, 1.00], p: 0.65 },
-    peanut:      { name: { en: 'Peanut', fil: 'Mani', ceb: 'Mani' },            kc: [0.40, 1.15, 0.60], len: [20, 30, 30, 20], zr: [0.30, 0.60], p: 0.50 },
-    mungbean:    { name: { en: 'Mungbean', fil: 'Munggo', ceb: 'Monggos' },     kc: [0.40, 1.05, 0.60], len: [15, 20, 25, 15], zr: [0.30, 0.70], p: 0.45 }
+    corn:        { name: { en: 'Corn', fil: 'Mais', ceb: 'Mais' },             kc: [0.30, 1.20, 0.60], len: [20, 30, 40, 20], zr: [0.30, 1.00], p: 0.55, sp: 0.75 * 0.25, spLabel: '75 × 25 cm' },
+    eggplant:    { name: { en: 'Eggplant', fil: 'Talong', ceb: 'Talong' },      kc: [0.60, 1.05, 0.90], len: [30, 40, 40, 20], zr: [0.25, 0.80], p: 0.45, sp: 1.00 * 0.50, spLabel: '100 × 50 cm' },
+    tomato:      { name: { en: 'Tomato', fil: 'Kamatis', ceb: 'Kamatis' },      kc: [0.60, 1.15, 0.80], len: [30, 40, 40, 25], zr: [0.25, 0.80], p: 0.40, sp: 0.75 * 0.50, spLabel: '75 × 50 cm' },
+    sweetpotato: { name: { en: 'Sweet potato', fil: 'Kamote', ceb: 'Kamote' },  kc: [0.50, 1.15, 0.65], len: [20, 30, 50, 20], zr: [0.30, 1.00], p: 0.65, sp: 0.75 * 0.30, spLabel: '75 × 30 cm' },
+    peanut:      { name: { en: 'Peanut', fil: 'Mani', ceb: 'Mani' },            kc: [0.40, 1.15, 0.60], len: [20, 30, 30, 20], zr: [0.30, 0.60], p: 0.50, sp: 0.50 * 0.20, spLabel: '50 × 20 cm' },
+    mungbean:    { name: { en: 'Mungbean', fil: 'Munggo', ceb: 'Monggos' },     kc: [0.40, 1.05, 0.60], len: [15, 20, 25, 15], zr: [0.30, 0.70], p: 0.45, sp: 0.50 * 0.10, spLabel: '50 × 10 cm' }
   };
   /* Soils: volumetric water content at field capacity and wilting point (FAO-56 Table 19). */
   const SOILS = {
@@ -65,6 +66,8 @@ TF.et = (() => {
     sprinkler: { name: { en: 'Sprinkler', fil: 'Sprinkler', ceb: 'Sprinkler' }, eff: 0.75 },
     furrow:    { name: { en: 'Furrow / hose', fil: 'Tudling / hose', ceb: 'Kanal / hose' }, eff: 0.60 }
   };
+
+  const SESSION_MAX = 25;   // mm of water per watering at most (soaks in, little runoff)
 
   /* Crop stage, Kc (FAO-56 Fig. 34 piecewise curve) and growing root depth for a given day after planting. */
   function cropStage(crop, dap) {
@@ -98,15 +101,33 @@ TF.et = (() => {
     const theta = r.sm / 100;
     const dr = Math.max(0, 1000 * (soil.fc - theta) * cs.zr);         // root-zone depletion from the soil sensor
     const depletedPct = taw ? Math.min(100, (dr / taw) * 100) : 0;
-    let action, days = null, netDepth = 0;
-    if (theta >= soil.fc + 0.03) action = 'toowet';
-    else if (dr >= raw) { action = 'water'; netDepth = dr; }
-    else { action = 'wait'; days = etc > 0.1 ? Math.floor((raw - dr) / etc) : 99; netDepth = raw; }
-    const gross = netDepth / method.eff;                              // mm to apply
-    const litres = gross * cfg.ha * 10000;                            // 1 mm over 1 m² = 1 L
+    // Watering plan. Rule: water on the morning of the day the soil would pass the safe level (RAW)
+    // by evening; each time give back what was used, capped at SESSION_MAX mm so water soaks in
+    // instead of running off. Then repeat whenever the soil reaches that level again.
+    const plan7 = [];
+    let d = dr, next = null, netDepth = 0;
+    const tooWet = theta >= soil.fc + 0.03;
+    for (let day = 0; day < 7; day++) {
+      let give = 0;
+      if (!tooWet && d + etc >= raw) { give = Math.min(d + etc, SESSION_MAX); d -= give; }
+      plan7.push({ day, net: give, gross: give / method.eff });
+      if (give && next === null) { next = day; netDepth = give; }
+      d += etc;
+    }
+    if (!tooWet && next === null) {                                    // beyond 7 days
+      next = etc > 0.1 ? Math.max(7, Math.ceil((raw - dr) / etc) - 1) : 99;
+      netDepth = Math.min(raw, SESSION_MAX);
+    }
+    const action = tooWet ? 'toowet' : next === 0 ? 'water' : 'wait';
+    const days = tooWet ? null : next;
+    const every = etc > 0.1 ? Math.max(1, Math.round(Math.min(raw, SESSION_MAX) / etc)) : null;   // days between waterings
+    const gross = netDepth / method.eff;                               // mm per watering = litres per m²
+    const litres = gross * cfg.ha * 10000;                             // 1 mm over 1 m² = 1 L
     const hours = cfg.pump > 0 ? litres / cfg.pump / 3600 : 0;
-    return { pm, cs, etc, pe, net, taw, raw, dr, depletedPct, action, days, netDepth, gross, litres, hours, crop, soil, method };
+    const perPlant = gross * crop.sp;                                  // litres per plant each time
+    const plants = Math.round(cfg.ha * 10000 / crop.sp);
+    return { pm, cs, etc, pe, net, taw, raw, dr, depletedPct, action, days, every, netDepth, gross, litres, hours, perPlant, plants, plan7, crop, soil, method };
   }
 
-  return { et0, decide, cropStage, effectiveRain, CROPS, SOILS, METHODS };
+  return { et0, decide, cropStage, effectiveRain, CROPS, SOILS, METHODS, SESSION_MAX };
 })();
